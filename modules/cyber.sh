@@ -175,6 +175,60 @@ packet_cmd(){
   *) _pending_cyber_cmd packet "$cmd";;
  esac
 }
-forensic_cmd(){ _pending_cyber_cmd forensic "${1:-}"; }
+_integrity_manifest(){
+ local dir=$1
+ (cd -- "$dir" && find . -xdev -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum --)
+}
+
+_forensic_scope(){
+ FORENSIC_DIR=$(realpath -e -- "$1") || return 2
+ FORENSIC_BASELINE=$(realpath -m -- "$2") || return 2
+ [[ -d $FORENSIC_DIR && $FORENSIC_DIR != / && $FORENSIC_BASELINE != "$FORENSIC_DIR" && $FORENSIC_BASELINE != "$FORENSIC_DIR/"* ]] || {
+  fail 'Use a non-root directory and store the baseline outside it'
+  return 2
+ }
+}
+
+forensic_cmd(){
+ local cmd=${1:-}; shift || :
+ case "$cmd" in
+  hash|metadata)
+   [[ $# == 1 && -f $1 && ! -L $1 ]] || { fail "Usage: forensic $cmd FILE"; return 2; }
+   if [[ $cmd == hash ]]; then sha256sum -- "$1"; else stat -- "$1"; fi
+   ;;
+  timeline)
+   [[ $# == 1 && -d $1 ]] || { fail 'Usage: forensic timeline DIRECTORY'; return 2; }
+   local dir record stamp path
+   dir=$(realpath -e -- "$1") || return 2
+   [[ $dir != / ]] || { fail 'Refusing to inspect the root directory'; return 2; }
+   while IFS= read -r -d '' record; do
+    stamp=${record%% *}
+    path=${record#* }
+    printf '%s %q\n' "$stamp" "$path"
+   done < <(cd -- "$dir" && find . -xdev -type f -printf '%T@ %p\0' | LC_ALL=C sort -zn)
+   ;;
+  integrity|verify)
+   [[ $# == 2 ]] || { fail 'Usage: forensic integrity|verify DIRECTORY BASELINE'; return 2; }
+   local baseline
+   _forensic_scope "$1" "$2" || return
+   dir=$FORENSIC_DIR
+   baseline=$FORENSIC_BASELINE
+   if [[ $cmd == integrity ]]; then
+    private_output "$baseline" _integrity_manifest "$dir"
+   else
+    [[ -f $baseline && ! -L $baseline ]] || { fail 'Baseline missing or unsafe'; return 2; }
+    (
+     umask 077
+     local fresh
+     fresh=$(mktemp --tmpdir="$(dirname -- "$baseline")" '.syspilot-verify.XXXXXX') || exit
+     trap 'rm -f -- "$fresh"' EXIT
+     _integrity_manifest "$dir" > "$fresh" || exit
+     diff -u -- "$baseline" "$fresh"
+    )
+   fi
+   ;;
+  *) _pending_cyber_cmd forensic "$cmd";;
+ esac
+}
 threat_cmd(){ _pending_cyber_cmd threat "${1:-}"; }
 audit_cmd(){ _pending_cyber_cmd audit "${1:-}"; }

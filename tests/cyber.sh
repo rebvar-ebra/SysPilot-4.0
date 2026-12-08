@@ -156,4 +156,52 @@ grep -q "^tshark:-r $tmp/-capture.pcap -q -z io,phs$" "$FAKE_LOG"
 expect_fail 2 "$s" packet stats "$tmp/missing.pcap"
 expect_fail 2 "$s" packet stats "$tmp"
 
+forensic_dir="$tmp/forensic data"
+mkdir "$forensic_dir"
+printf abc > "$forensic_dir/known file.txt"
+printf outside > "$tmp/outside.txt"
+ln -s -- "$tmp/outside.txt" "$forensic_dir/outside-link"
+newline_name=$'line\nbreak.txt'
+printf first > "$forensic_dir/$newline_name"
+
+hash_out=$($s forensic hash "$forensic_dir/known file.txt")
+[[ $hash_out == 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  '* ]]
+metadata_out=$($s forensic metadata "$forensic_dir/known file.txt")
+grep -q 'known file.txt' <<< "$metadata_out"
+timeline_one=$($s forensic timeline "$forensic_dir")
+timeline_two=$($s forensic timeline "$forensic_dir")
+[[ $timeline_one == "$timeline_two" ]]
+
+baseline="$tmp/forensic-baseline.sha256"
+$s forensic integrity "$forensic_dir" "$baseline"
+[[ $(stat -c '%a' "$baseline") == 600 ]]
+$s forensic verify "$forensic_dir" "$baseline" >/dev/null
+expect_fail 2 "$s" forensic integrity "$forensic_dir" "$baseline"
+expect_fail 2 "$s" forensic integrity "$forensic_dir" "$forensic_dir/inside.sha256"
+
+# A symlink target is outside the inspected tree and must not affect verification.
+printf changed-outside > "$tmp/outside.txt"
+$s forensic verify "$forensic_dir" "$baseline" >/dev/null
+
+printf changed >> "$forensic_dir/known file.txt"
+expect_fail 1 "$s" forensic verify "$forensic_dir" "$baseline"
+printf abc > "$forensic_dir/known file.txt"
+$s forensic verify "$forensic_dir" "$baseline" >/dev/null
+
+printf added > "$forensic_dir/added file.txt"
+expect_fail 1 "$s" forensic verify "$forensic_dir" "$baseline"
+rm -- "$forensic_dir/added file.txt"
+$s forensic verify "$forensic_dir" "$baseline" >/dev/null
+
+mv -- "$forensic_dir/$newline_name" "$tmp/$newline_name"
+expect_fail 1 "$s" forensic verify "$forensic_dir" "$baseline"
+mv -- "$tmp/$newline_name" "$forensic_dir/$newline_name"
+$s forensic verify "$forensic_dir" "$baseline" >/dev/null
+
+newline_dir="$tmp/"$'directory\nname'
+mkdir "$newline_dir"
+printf data > "$newline_dir/file.txt"
+$s forensic integrity "$newline_dir" "$tmp/newline-dir.sha256"
+$s forensic verify "$newline_dir" "$tmp/newline-dir.sha256" >/dev/null
+
 echo 'Cyber tests passed'
