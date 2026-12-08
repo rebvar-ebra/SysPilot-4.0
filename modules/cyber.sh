@@ -2,8 +2,139 @@ _pending_cyber_cmd(){
  local module=$1 cmd=${2:-}
  fail "Unknown $module command: $cmd"
 }
-recon_cmd(){ _pending_cyber_cmd recon "${1:-}"; }
-web_cmd(){ _pending_cyber_cmd web "${1:-}"; }
+
+_require_hostname(){ valid_hostname "${1:-}" || { fail 'Specify a valid DNS hostname'; return 2; }; }
+_require_ip(){ valid_ip "${1:-}" || { fail 'Specify a valid IP address'; return 2; }; }
+_require_url(){ valid_url "${1:-}" || { fail 'Specify an http:// or https:// URL'; return 2; }; }
+
+_tls_cert(){
+ local host=$1
+ need openssl && need timeout || return
+ timeout 15 openssl s_client -connect "$host:443" -servername "$host" </dev/null 2>/dev/null |
+  openssl x509 -noout -subject -issuer -dates -fingerprint -sha256
+}
+
+recon_cmd(){
+ local cmd=${1:-}; shift || :
+ case "$cmd" in
+  dns)
+   [[ $# == 1 ]] && _require_hostname "$1" || return 2
+   run getent ahosts "$1"
+   ;;
+  reverse)
+   [[ $# == 1 ]] && _require_ip "$1" || return 2
+   run getent hosts "$1"
+   ;;
+  cert)
+   [[ $# == 1 ]] && _require_hostname "$1" || return 2
+   _tls_cert "$1"
+   ;;
+  *) _pending_cyber_cmd recon "$cmd";;
+ esac
+}
+
+_web_headers(){
+ local url=$1
+ need curl || return
+ curl --head --silent --show-error --max-time 15 -- "$url" | tr -d '\r'
+}
+
+_web_header_audit(){
+ local url=$1 headers header
+ headers=$(_web_headers "$url") || return
+ for header in Strict-Transport-Security Content-Security-Policy X-Content-Type-Options Referrer-Policy Permissions-Policy; do
+  if grep -qi "^$header:" <<< "$headers"; then
+   printf 'PRESENT %s\n' "$header"
+  else
+   printf 'MISSING %s\n' "$header"
+  fi
+ done
+}
+
+_web_cors(){
+ local headers
+ headers=$(_web_headers "$1") || return
+ grep -i '^Access-Control-' <<< "$headers" || printf 'No CORS response headers found.\n'
+}
+
+_web_cookies(){
+ local headers line attrs found=0
+ headers=$(_web_headers "$1") || return
+ while IFS= read -r line; do
+  [[ ${line,,} == set-cookie:* ]] || continue
+  found=1
+  if [[ $line == *';'* ]]; then
+   attrs=${line#*;}
+   attrs=${attrs# }
+   printf 'Set-Cookie: [REDACTED]; %s\n' "$attrs"
+  else
+   printf 'Set-Cookie: [REDACTED]\n'
+  fi
+ done <<< "$headers"
+ (( found )) || printf 'No Set-Cookie response headers found.\n'
+}
+
+_web_dependencies(){
+ local dir=$1 found=0 rc=0
+ [[ -d $dir ]] || { fail 'Specify an existing project directory'; return 2; }
+ if [[ -f $dir/package.json ]]; then
+  found=1
+  need npm || rc=$?
+  if (( rc == 0 )); then (cd -- "$dir" && npm audit) || rc=$?; fi
+ fi
+ if [[ -f $dir/go.mod ]]; then
+  found=1
+  if need govulncheck; then (cd -- "$dir" && govulncheck ./...) || rc=$?; else rc=$?; fi
+ fi
+ (( found )) || { fail 'No supported package.json or go.mod found'; return 2; }
+ return "$rc"
+}
+
+_url_hostname(){
+ local rest authority host
+ rest=${1#*://}
+ authority=${rest%%[/?#]*}
+ if [[ $authority == \[* ]]; then host=${authority#\[}; host=${host%%\]*}; else host=${authority%%:*}; fi
+ printf '%s\n' "$host"
+}
+
+web_cmd(){
+ local cmd=${1:-}; shift || :
+ case "$cmd" in
+  headers|cors|cookies|redirect)
+   [[ $# == 1 ]] && _require_url "$1" || return 2
+   case "$cmd" in
+    headers) _web_header_audit "$1";;
+    cors) _web_cors "$1";;
+    cookies) _web_cookies "$1";;
+    redirect)
+     need curl || return
+     curl --silent --show-error --output /dev/null --max-time 15 --write-out '%{http_code} %{redirect_url}\n' -- "$1"
+     ;;
+   esac
+   ;;
+  tls)
+   [[ $# == 1 ]] && _require_hostname "$1" || return 2
+   _tls_cert "$1"
+   ;;
+  dependencies)
+   [[ $# == 1 ]] || { fail 'Specify a project directory'; return 2; }
+   _web_dependencies "$1"
+   ;;
+  audit)
+   [[ $# == 1 ]] && _require_url "$1" || return 2
+   local url=$1 host rc=0
+   host=$(_url_hostname "$url") || return
+   section Headers; _web_header_audit "$url" || rc=1
+   section CORS; _web_cors "$url" || rc=1
+   section Cookies; _web_cookies "$url" || rc=1
+   section Redirect; web_cmd redirect "$url" || rc=1
+   section TLS; _tls_cert "$host" || rc=1
+   return "$rc"
+   ;;
+  *) _pending_cyber_cmd web "$cmd";;
+ esac
+}
 scan_cmd(){ _pending_cyber_cmd scan "${1:-}"; }
 packet_cmd(){ _pending_cyber_cmd packet "${1:-}"; }
 forensic_cmd(){ _pending_cyber_cmd forensic "${1:-}"; }
