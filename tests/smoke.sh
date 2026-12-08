@@ -5,7 +5,7 @@ s="$base/bin/syspilot"
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 while IFS= read -r -d '' f; do bash -n "$f"; done < <(find "$base" -type f \( -name '*.sh' -o -name syspilot \) -print0)
-"$s" version | grep 4.1.0
+"$s" version | grep 4.1.1
 "$s" help | grep backup
 "$s" doctor >/dev/null
 mkdir "$tmp/files"; echo abc > "$tmp/files/a.PDF"; cp "$tmp/files/a.PDF" "$tmp/files/b.pdf"
@@ -29,7 +29,7 @@ if "$s" unknown >/dev/null 2>&1; then exit 1; fi
 mkdir "$tmp/home"
 HOME="$tmp/home" bash "$base/install.sh"
 test -d "$tmp/home/.local/share/syspilot-v4.1"
-test "$("$tmp/home/.local/bin/syspilot" version)" = 'SysPilot 4.1.0'
+test "$("$tmp/home/.local/bin/syspilot" version)" = 'SysPilot 4.1.1'
 HOME="$tmp/home" bash "$base/uninstall.sh" --apply
 test ! -e "$tmp/home/.local/bin/syspilot"
 

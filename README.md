@@ -1,4 +1,4 @@
-# SysPilot 4.1.0 — Cybersecurity Edition
+# SysPilot 4.1.1 — Cybersecurity Edition
 
 A rootless modular Bash toolkit for Ubuntu/GNU Linux. Bash 4+ and GNU coreutils are required. Optional modules use installed Linux utilities; nothing is automatically installed or elevated.
 
@@ -77,5 +77,20 @@ All network targets and local paths must be supplied explicitly. Remote checks a
 ## Upgrade from 4.0
 
 Run the 4.0 uninstaller with `--apply`, then install this release. Version 4.1 installs under `~/.local/share/syspilot-v4.1`; organizer history and user-created backups are not removed.
+
+## 4.1.1 security hardening
+
+Version 4.1.1 tightens hostname, IPv4, IPv6, URL, port, service and container validation; disables user curl configuration and URL globbing; prevents cookie and redirect-secret disclosure; preserves explicit HTTPS ports; handles newline-containing paths; rejects symlinked integrity baselines; and propagates failures from standalone forensic and threat commands.
+
+## Development roadmap
+
+| Version | Focus |
+| --- | --- |
+| v4.0 | Linux administration |
+| v4.1 | Ethical hacking and security auditing |
+| v4.2 | Automated security projects and reporting |
+| v4.3 | Continuous monitoring and alerts |
+| v4.4 | Go-powered engine and React dashboard |
+| v5.0 | AI-assisted security analysis |
 
 See `syspilot help` for the full command list and `syspilot file organize --help` for organizer filters.

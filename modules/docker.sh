@@ -4,7 +4,7 @@ docker_cmd(){
  case "$cmd" in
  status) docker ps -a;;
  stats) docker stats --no-stream;;
- logs) [[ ${1:-} && $1 != -* ]] || { fail 'Specify container'; return 2; }; docker logs --tail 100 -- "$1";;
+ logs) valid_container_name "${1:-}" || { fail 'Specify a valid container name or ID'; return 2; }; docker logs --tail 100 -- "$1";;
  health) docker ps -a --format 'table {{.Names}}\t{{.Status}}';;
  networks) docker network ls;;
  volumes) docker volume ls;;

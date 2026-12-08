@@ -33,7 +33,7 @@ service_cmd(){
  local cmd=${1:-failed}; shift || :
  case "$cmd" in
  failed) run systemctl --failed --no-pager;;
- status|logs) [[ ${1:-} && $1 != -* ]] || { fail 'Specify unit'; return 2; }; if [[ $cmd == status ]]; then run systemctl status --no-pager -- "$1"; else run journalctl -u "$1" -n 100 --no-pager; fi;;
+ status|logs) valid_service_unit "${1:-}" || { fail 'Specify a valid systemd unit'; return 2; }; if [[ $cmd == status ]]; then run systemctl status --no-pager -- "$1"; else run journalctl -u "$1" -n 100 --no-pager; fi;;
  *) fail "Unknown service command: $cmd";;
  esac
 }

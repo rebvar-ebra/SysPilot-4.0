@@ -38,7 +38,7 @@ dispatch() {
  file|network|system|docker|dev|security|disk|backup|service|recon|web|scan|packet|forensic|threat|audit) "${module}_cmd" "$@";;
  report) full_report "$@";;
  doctor) doctor;;
- version|--version) echo 'SysPilot 4.1.0';;
+ version|--version) echo 'SysPilot 4.1.1';;
  help|-h|--help) help_text;;
  *) fail "Unknown module: $module";;
  esac
