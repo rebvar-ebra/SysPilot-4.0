@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+set -uo pipefail
+BASE=$(cd -- "$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")/.." && pwd) || exit 1
+export BASE
+source "$BASE/lib/common.sh"
+for module in "$BASE"/modules/*.sh; do source "$module"; done
+help_text() {
+cat <<'HELP'
+SysPilot 4.0 — Linux administration toolkit
+Usage: syspilot MODULE COMMAND [ARGS]
+  file      organize duplicates stats list history undo search largest empty permissions checksum watch report compress
+  network   status ip ports dns ping route devices wifi connections ssl diagnose speed
+  system    dashboard cpu memory temperature battery processes boot diagnose report
+  docker    status stats logs health networks volumes cleanup
+  dev       ports versions git
+  security  firewall ssh logins permissions updates audit
+  disk      status devices largest health
+  backup    create verify restore
+  service   status failed logs
+  report    [OUTPUT]   System and network diagnostic report
+  doctor              Check optional dependencies
+  version             Print version
+  help                Show this help
+Run without arguments for interactive menu (on a terminal).
+File organization and backups preview by default; --apply executes.
+HELP
+}
+dispatch() {
+ local module=${1:-help}; shift || :
+ case "$module" in
+ file|network|system|docker|dev|security|disk|backup|service) "${module}_cmd" "$@";;
+ report) full_report "$@";;
+ doctor) doctor;;
+ version|--version) echo 'SysPilot 4.0.0';;
+ help|-h|--help) help_text;;
+ *) fail "Unknown module: $module";;
+ esac
+}
+if (( $# == 0 )) && [[ -t 0 ]]; then
+ while :; do
+ printf '\nSysPilot 4.0\n1 System dashboard\n2 Network diagnostics\n3 Disk status\n4 Docker status\n5 Security audit\n6 Developer tools\n7 Help\n0 Exit\n'
+ read -rp 'Select: ' choice || break
+ case "$choice" in
+ 1) system_cmd dashboard;; 2) network_cmd diagnose;; 3) disk_cmd status;; 4) docker_cmd status;; 5) security_cmd audit;; 6) dev_cmd versions;; 7) help_text;; 0) break;; *) echo 'Invalid selection';;
+ esac
+ done
+else dispatch "$@"; fi
