@@ -36,7 +36,10 @@ for module in recon web scan packet forensic threat audit; do
 done
 
 if command -v script >/dev/null; then
-  printf '0\n' | script -qec "$s" /dev/null | grep 'SysPilot 4.1'
+  menu=$(printf '0\n' | script -qec "$s" /dev/null)
+  grep 'SysPilot 4.1' <<< "$menu"
+  grep '8 Cybersecurity audit' <<< "$menu"
+  grep '9 Security tool check' <<< "$menu"
 fi
 
 # Source public helpers without running the CLI dispatcher.

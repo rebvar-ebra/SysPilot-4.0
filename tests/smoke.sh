@@ -28,7 +28,18 @@ test -s "$tmp/report.txt"
 if "$s" unknown >/dev/null 2>&1; then exit 1; fi
 mkdir "$tmp/home"
 HOME="$tmp/home" bash "$base/install.sh"
-"$tmp/home/.local/bin/syspilot" version
+test -d "$tmp/home/.local/share/syspilot-v4.1"
+test "$("$tmp/home/.local/bin/syspilot" version)" = 'SysPilot 4.1.0'
 HOME="$tmp/home" bash "$base/uninstall.sh" --apply
 test ! -e "$tmp/home/.local/bin/syspilot"
+
+mkdir "$tmp/wrong-home"
+HOME="$tmp/wrong-home" bash "$base/install.sh" >/dev/null
+rm -- "$tmp/wrong-home/.local/bin/syspilot"
+ln -s -- /bin/true "$tmp/wrong-home/.local/bin/syspilot"
+if HOME="$tmp/wrong-home" bash "$base/uninstall.sh" --apply >/dev/null 2>&1; then
+  echo 'Uninstaller accepted an unrelated launcher' >&2
+  exit 1
+fi
+test -d "$tmp/wrong-home/.local/share/syspilot-v4.1"
 echo 'Smoke tests passed'

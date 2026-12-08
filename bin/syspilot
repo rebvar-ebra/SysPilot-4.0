@@ -45,10 +45,10 @@ dispatch() {
 }
 if (( $# == 0 )) && [[ -t 0 ]]; then
  while :; do
- printf '\nSysPilot 4.1\n1 System dashboard\n2 Network diagnostics\n3 Disk status\n4 Docker status\n5 Security audit\n6 Developer tools\n7 Help\n0 Exit\n'
+ printf '\nSysPilot 4.1\n1 System dashboard\n2 Network diagnostics\n3 Disk status\n4 Docker status\n5 Security audit\n6 Developer tools\n7 Help\n8 Cybersecurity audit\n9 Security tool check\n0 Exit\n'
  read -rp 'Select: ' choice || break
  case "$choice" in
- 1) system_cmd dashboard;; 2) network_cmd diagnose;; 3) disk_cmd status;; 4) docker_cmd status;; 5) security_cmd audit;; 6) dev_cmd versions;; 7) help_text;; 0) break;; *) echo 'Invalid selection';;
+ 1) system_cmd dashboard;; 2) network_cmd diagnose;; 3) disk_cmd status;; 4) docker_cmd status;; 5) security_cmd audit;; 6) dev_cmd versions;; 7) help_text;; 8) audit_cmd local;; 9) audit_cmd tools;; 0) break;; *) echo 'Invalid selection';;
  esac
  done
 else dispatch "$@"; fi
