@@ -204,4 +204,43 @@ printf data > "$newline_dir/file.txt"
 $s forensic integrity "$newline_dir" "$tmp/newline-dir.sha256"
 $s forensic verify "$newline_dir" "$tmp/newline-dir.sha256" >/dev/null
 
+make_fake ss 'printf "ss:%s\n" "$*" >> "$FAKE_LOG"; for ((i=1;i<=150;i++)); do echo "listener-$i"; done'
+make_fake journalctl 'printf "journalctl:%s\n" "$*" >> "$FAKE_LOG"; echo LOGIN-RECORD'
+make_fake ps 'printf "ps:%s\n" "$*" >> "$FAKE_LOG"; for ((i=1;i<=30;i++)); do echo "process-$i"; done'
+make_fake sshd 'printf "%s\n" "permitrootlogin no" "passwordauthentication no" "pubkeyauthentication yes" "port 22"'
+make_fake clamscan 'printf "clamscan:%s\n" "$*" >> "$FAKE_LOG"; echo INFECTED-FINDING; exit "${CLAM_STATUS:-0}"'
+
+listeners=$($s threat listeners)
+(( $(wc -l <<< "$listeners") <= 101 ))
+grep -q '^ss:-lntup$' "$FAKE_LOG"
+[[ $($s threat logins) == LOGIN-RECORD ]]
+grep -q 'journalctl:-u ssh --since 24 hours ago --no-pager -n 100' "$FAKE_LOG"
+grep -q '^UID 0 account: root$' < <($s threat accounts)
+processes=$($s threat processes)
+(( $(wc -l <<< "$processes") <= 16 ))
+
+threat_audit=$($s threat audit)
+for heading in Listeners 'Recent Logins' 'Privileged Accounts' Processes; do
+  grep -q "=== $heading ===" <<< "$threat_audit"
+done
+
+tools_out=$($s audit tools)
+grep -q '^OK tshark$' <<< "$tools_out"
+grep -q '^MISSING lynis$' <<< "$tools_out"
+: > "$FAKE_LOG"
+expect_fail 2 "$s" audit malware "$tmp/does-not-exist"
+[[ ! -s $FAKE_LOG ]]
+export CLAM_STATUS=1
+expect_fail 1 "$s" audit malware "$forensic_dir"
+grep -q "^clamscan:--recursive --infected -- $forensic_dir$" "$FAKE_LOG"
+unset CLAM_STATUS
+
+report="$tmp/local-security-report.txt"
+$s audit report "$report"
+[[ $(stat -c '%a' "$report") == 600 ]]
+for heading in Firewall 'SSH Configuration' Listeners 'Recent Logins' 'Privileged Accounts' Processes; do
+  grep -q "=== $heading ===" "$report"
+done
+expect_fail 2 "$s" audit report "$report"
+
 echo 'Cyber tests passed'

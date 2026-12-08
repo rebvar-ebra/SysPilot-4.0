@@ -230,5 +230,60 @@ forensic_cmd(){
   *) _pending_cyber_cmd forensic "$cmd";;
  esac
 }
-threat_cmd(){ _pending_cyber_cmd threat "${1:-}"; }
-audit_cmd(){ _pending_cyber_cmd audit "${1:-}"; }
+threat_cmd(){
+ local cmd=${1:-}; shift || :
+ [[ $# == 0 ]] || { fail "Usage: threat $cmd"; return 2; }
+ case "$cmd" in
+  listeners)
+   need ss || return
+   ss -lntup | awk 'NR <= 101'
+   ;;
+  logins) security_cmd logins;;
+  accounts) awk -F: '$3 == 0 {print "UID 0 account: " $1}' /etc/passwd;;
+  processes) system_cmd processes;;
+  audit)
+   section Listeners; threat_cmd listeners || :
+   section 'Recent Logins'; threat_cmd logins || :
+   section 'Privileged Accounts'; threat_cmd accounts || :
+   section Processes; threat_cmd processes || :
+   ;;
+  *) _pending_cyber_cmd threat "$cmd";;
+ esac
+}
+
+_audit_local(){
+ section Firewall; security_cmd firewall || :
+ section 'SSH Configuration'; security_cmd ssh || :
+ threat_cmd audit
+}
+
+_audit_report(){
+ date -Is
+ _audit_local 2>&1
+}
+
+audit_cmd(){
+ local cmd=${1:-}; shift || :
+ case "$cmd" in
+  local)
+   [[ $# == 0 ]] || { fail 'Usage: audit local'; return 2; }
+   _audit_local
+   ;;
+  tools)
+   [[ $# == 0 ]] || { fail 'Usage: audit tools'; return 2; }
+   local tool
+   for tool in lynis trivy clamscan govulncheck dig capinfos tshark; do
+    if command -v "$tool" >/dev/null; then printf 'OK %s\n' "$tool"; else printf 'MISSING %s\n' "$tool"; fi
+   done
+   ;;
+  malware)
+   [[ $# == 1 && -e $1 ]] || { fail 'Specify an existing local path'; return 2; }
+   run clamscan --recursive --infected -- "$1"
+   ;;
+  report)
+   [[ $# == 1 ]] || { fail 'Specify one output report path'; return 2; }
+   private_output "$1" _audit_report
+   ;;
+  *) _pending_cyber_cmd audit "$cmd";;
+ esac
+}

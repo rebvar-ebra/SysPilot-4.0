@@ -73,7 +73,7 @@ private_output(){
 }
 doctor(){
  local c
- for c in ip ss ping curl openssl resolvectl nmcli docker rsync smartctl sensors inotifywait speedtest-cli ufw journalctl git node go python3; do
+ for c in ip ss ping curl openssl resolvectl nmcli docker rsync smartctl sensors inotifywait speedtest-cli ufw firewall-cmd nft journalctl git node go python3 dig capinfos tshark clamscan govulncheck lynis trivy; do
    if command -v "$c" >/dev/null; then printf 'OK      %s\n' "$c"; else printf 'MISSING %s (optional)\n' "$c"; fi
  done
 }
