@@ -135,8 +135,46 @@ web_cmd(){
   *) _pending_cyber_cmd web "$cmd";;
  esac
 }
-scan_cmd(){ _pending_cyber_cmd scan "${1:-}"; }
-packet_cmd(){ _pending_cyber_cmd packet "${1:-}"; }
+scan_cmd(){
+ local cmd=${1:-}; shift || :
+ [[ $# == 0 ]] || { fail "Usage: scan $cmd"; return 2; }
+ case "$cmd" in
+  localhost) network_cmd ports;;
+  devices) network_cmd devices;;
+  firewall)
+   if command -v ufw >/dev/null; then
+    ufw status verbose
+   elif command -v firewall-cmd >/dev/null; then
+    firewall-cmd --list-all
+   elif command -v nft >/dev/null; then
+    nft list ruleset
+   else
+    fail 'Missing optional firewall command: ufw, firewall-cmd or nft'
+    return 127
+   fi
+   ;;
+  *) _pending_cyber_cmd scan "$cmd";;
+ esac
+}
+
+packet_cmd(){
+ local cmd=${1:-}; shift || :
+ case "$cmd" in
+  stats|protocols)
+   [[ $# == 1 ]] || { fail "Usage: packet $cmd FILE"; return 2; }
+   local file
+   file=$(realpath -e -- "$1") || { fail 'Specify an existing packet file'; return 2; }
+   [[ -f $file ]] || { fail 'Specify an existing packet file'; return 2; }
+   need tshark || return
+   if [[ $cmd == stats ]]; then
+    tshark -r "$file" -q -z io,stat,0
+   else
+    tshark -r "$file" -q -z io,phs
+   fi
+   ;;
+  *) _pending_cyber_cmd packet "$cmd";;
+ esac
+}
 forensic_cmd(){ _pending_cyber_cmd forensic "${1:-}"; }
 threat_cmd(){ _pending_cyber_cmd threat "${1:-}"; }
 audit_cmd(){ _pending_cyber_cmd audit "${1:-}"; }

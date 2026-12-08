@@ -125,4 +125,35 @@ out=$($s web audit https://example.com/)
 for heading in Headers CORS Cookies Redirect TLS; do grep -q "=== $heading ===" <<< "$out"; done
 ! grep -q topsecret <<< "$out"
 
+make_fake ss 'printf "ss:%s\n" "$*" >> "$FAKE_LOG"; echo SS-LISTEN'
+make_fake ip 'printf "ip:%s\n" "$*" >> "$FAKE_LOG"; echo IP-NEIGH'
+make_fake ufw 'printf "ufw:%s\n" "$*" >> "$FAKE_LOG"; echo UFW-STATUS'
+make_fake firewall-cmd 'printf "firewall-cmd:%s\n" "$*" >> "$FAKE_LOG"; echo FIREWALLD-STATUS'
+make_fake nft 'printf "nft:%s\n" "$*" >> "$FAKE_LOG"; echo NFT-RULESET'
+make_fake tshark 'printf "tshark:%s\n" "$*" >> "$FAKE_LOG"; echo TSHARK-STATS'
+
+[[ $($s scan localhost) == SS-LISTEN ]]
+grep -q '^ss:-lntu$' "$FAKE_LOG"
+[[ $($s scan devices) == IP-NEIGH ]]
+grep -q '^ip:neigh$' "$FAKE_LOG"
+[[ $($s scan firewall) == UFW-STATUS ]]
+grep -q '^ufw:status verbose$' "$FAKE_LOG"
+rm -- "$fakebin/ufw"
+export PATH="$fakebin:/usr/bin:/bin"
+[[ $($s scan firewall) == FIREWALLD-STATUS ]]
+grep -q '^firewall-cmd:--list-all$' "$FAKE_LOG"
+rm -- "$fakebin/firewall-cmd"
+[[ $($s scan firewall) == NFT-RULESET ]]
+grep -q '^nft:list ruleset$' "$FAKE_LOG"
+
+: > "$tmp/-capture.pcap"
+out=$($s packet stats "$tmp/-capture.pcap")
+[[ $out == TSHARK-STATS ]]
+grep -q "^tshark:-r $tmp/-capture.pcap -q -z io,stat,0$" "$FAKE_LOG"
+out=$($s packet protocols "$tmp/-capture.pcap")
+[[ $out == TSHARK-STATS ]]
+grep -q "^tshark:-r $tmp/-capture.pcap -q -z io,phs$" "$FAKE_LOG"
+expect_fail 2 "$s" packet stats "$tmp/missing.pcap"
+expect_fail 2 "$s" packet stats "$tmp"
+
 echo 'Cyber tests passed'
